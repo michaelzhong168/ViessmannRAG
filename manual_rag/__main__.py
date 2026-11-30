@@ -40,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     evaluation.add_argument("--split", choices=("debug", "holdout"), default="debug")
     evaluation.add_argument("--question-id", help="仅运行所选分集中的指定题目")
     evaluation.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    evaluation.add_argument("--fault-conditions", action="store_true", help="试验故障条件提示词")
     replay = commands.add_parser("replay", help="按运行与题目 ID 离线回放")
     replay.add_argument("run_id")
     replay.add_argument("question_id")
@@ -53,6 +54,7 @@ def main(argv: list[str] | None = None) -> int:
                 outcome = run_evaluation(
                     args.questions, args.index, args.runs,
                     split=args.split, question_id=args.question_id, top_k=args.top_k,
+                    fault_conditions=args.fault_conditions,
                 )
             else:
                 outcome = replay_question(args.runs, args.run_id, args.question_id)

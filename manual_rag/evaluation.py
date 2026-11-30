@@ -152,6 +152,7 @@ def _sha256(contents: bytes) -> str:
 def run_evaluation(
     questions_path: Path = DEFAULT_QUESTIONS, index_path: Path = DEFAULT_INDEX, runs: Path = DEFAULT_RUNS,
     *, split: str = "debug", question_id: str | None = None, top_k: int = DEFAULT_TOP_K,
+    fault_conditions: bool = False,
 ) -> dict:
     """评测指定分集，完整发布冻结材料和汇总后返回运行 ID、路径和通过数。"""
     if type(top_k) is not int or top_k < 1:
@@ -201,11 +202,12 @@ def run_evaluation(
             "index": {key: snapshot[key] for key in ("format_version", "layout_version", "source", "embedding_model")},
             "top_k": top_k,
             "generation": generation,
+            "answer_prompt_variant": "fault-conditions" if fault_conditions else "baseline",
             "fact_judgment": {"strategy": STRATEGY, **generation},
         }
         _write_json(staged / "run.json", config)
 
-        _record_questions(staged, rows, index, nodes, run_id, top_k)
+        _record_questions(staged, rows, index, nodes, run_id, top_k, fault_conditions)
         summary = summarize_report(staged / "report.jsonl", config, rows)
         _write_json(staged / "summary.json", summary)
         (staged / "attributions.html").write_text(render_attribution_chart(summary), encoding="utf-8")
@@ -215,11 +217,15 @@ def run_evaluation(
 
 def _record_questions(
     run_dir: Path, rows: list[dict], index: VectorStoreIndex, nodes: dict[str, dict], run_id: str, top_k: int,
+    fault_conditions: bool,
 ) -> None:
     with (run_dir / "report.jsonl").open("w", encoding="utf-8") as report:
         for row in rows:
             capture = AnswerTrace()
-            result = ask(index, row["question"], row["control_type"], top_k=top_k, trace=capture)
+            result = ask(
+                index, row["question"], row["control_type"], top_k=top_k,
+                trace=capture, fault_conditions=fault_conditions,
+            )
             facts = [group["required_fact"] for group in row["evidence_groups"]]
             judgment = None
             if result.error_code is None and facts:

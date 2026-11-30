@@ -221,3 +221,20 @@ run_dir="data/eval/runs/运行ID"
 ```
 
 要复现当次判定，使用 `replay` 从冻结材料离线重算。较早运行仍可用原有回放入口。
+
+## R03-02 · 单项实验与本地评测工作台
+
+用同一份冻结题集、索引、模型和检索深度运行对照及实验。下面的实验只调整问答生成的系统提示词，要求在给出故障处置步骤前明确写出适用条件。该变体由评测命令显式启用。
+
+```bash
+run_dir="data/eval/runs/基线冻结运行ID"
+.venv/bin/python -m manual_rag eval --questions "$run_dir/questions.jsonl" \
+  --index "$run_dir/index.json" --split debug --top-k 12
+.venv/bin/python -m manual_rag eval --questions "$run_dir/questions.jsonl" \
+  --index "$run_dir/index.json" --split debug --top-k 12 --fault-conditions
+.venv/bin/python -m manual_rag.evaluation_workbench
+```
+
+在浏览器打开 [本机工作台](http://127.0.0.1:8765/)，选择基线和实验运行，再点击题号查看双方的回答和完整 Trace。用 `--runs` 指定其他本地运行目录。工作台只读并监听本机回环地址。
+
+题集版本、分集、评分规则、实际选题或标注内容不一致时，页面标明差异并暂停计算改进、退化及运行差值。两份历史运行均缺少评分规则版本时，仍可查看 Trace。累计耗时为两次运行各自的逐题端到端耗时之和。调用量按 Trace 记录的向量查询、生成和事实判定阶段计数，包含尝试后失败的阶段，SDK 重试次数未记录。Trace 不完整时调用量显示为不可用。

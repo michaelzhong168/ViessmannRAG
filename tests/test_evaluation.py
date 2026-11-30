@@ -374,3 +374,38 @@ def test_interrupted_evaluation_does_not_publish(evaluation, tmp_path, capsys):
     state["response"] = ['{"citations":[2],"error_code":null}\n', "Wait for display.", None]
     run, _ = _run(tmp_path, capsys, index_path, question)
     assert run["passed"] == 1
+
+
+def test_fault_conditions_experiment_only_changes_generation_prompt(evaluation, tmp_path, capsys):
+    """同一冻结题和索引的对照运行仅变更评测专用的生成系统提示词。"""
+    _, index_path, question, calls, state = evaluation
+    state["response"] = ['{"citations":[2],"error_code":null}\n', "Wait for display.", None]
+    baseline, before = _run(tmp_path, capsys, index_path, question)
+    before_request, before_judge = state["request"], state["judge_request"]
+    count = len(calls)
+    runs = tmp_path / "runs"
+    assert __main__.main([
+        "eval", "--questions", str(tmp_path / "questions.jsonl"), "--index", str(index_path),
+        "--runs", str(runs), "--top-k", "1", "--fault-conditions",
+    ]) == 0
+    experiment = json.loads(capsys.readouterr().out)
+    after = json.loads((runs / experiment["run_id"] / "traces" / "q1.json").read_bytes())
+    assert "同时闪烁写在同一个适用条件中" in after["system_prompt"]
+    assert after["system_prompt"].startswith(before["system_prompt"])
+    new_request = state["request"]
+    assert new_request["messages"][0]["content"] == after["system_prompt"]
+    assert new_request["messages"][1:] == before_request["messages"][1:]
+    assert {k: v for k, v in new_request.items() if k != "messages"} == {
+        k: v for k, v in before_request.items() if k != "messages"
+    }
+    assert state["judge_request"] == before_judge
+    assert len(calls) - count == 3
+    configs = []
+    for run, variant in ((baseline, "baseline"), (experiment, "fault-conditions")):
+        config = json.loads((runs / run["run_id"] / "run.json").read_bytes())
+        assert config.pop("answer_prompt_variant") == variant
+        config.pop("run_id")
+        configs.append(config)
+    assert configs[0] == configs[1]
+    state["offline"] = True
+    assert __main__.main(["replay", experiment["run_id"], "q1", "--runs", str(runs)]) == 0
