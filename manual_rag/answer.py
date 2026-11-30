@@ -32,6 +32,9 @@ safety_notice、missing_control_type、control_type_mismatch、clarify_fault、i
 普通回答须选至少一个片段。风险提示的 citations 必须为空数组。澄清和资料不足时可以不选片段。
 第一行只输出包含 citations 和 error_code 的单行 JSON 对象。
 换行后直接输出中文回答正文，不输出 Markdown 代码围栏。"""
+_FAULT_CONDITIONS_PROMPT = _ANSWER_PROMPT + """
+在允许给出故障处置步骤时，先用一句话写明这些步骤适用的显示状态，再写步骤。
+如果说明书要求报码与图标同时闪烁，答复须把报码、图标和同时闪烁写在同一个适用条件中。即使用户已描述该状态，也要明确写出条件。"""
 _MODEL_CODES = {
     None, "safety_notice", "missing_control_type", "control_type_mismatch",
     "clarify_fault", "insufficient_evidence",
@@ -182,9 +185,10 @@ def _record_chunks(chunks: Iterator[str], trace: AnswerTrace) -> Iterator[str]:
 def ask(
     index: VectorStoreIndex, question: str, control_type: str | None = None, *, top_k: int = DEFAULT_TOP_K,
     on_delta: Callable[[str], None] | None = None, timeout: float | None = None,
-    trace: AnswerTrace | None = None,
+    trace: AnswerTrace | None = None, fault_conditions: bool = False,
 ) -> AnswerResult:
-    """语义检索后接收流式答复。提供回调时，在引用校验后逐块传出正文。"""
+    """语义检索后接收流式答复。fault_conditions 选择评测用的提示词变体。"""
+    system_prompt = _FAULT_CONDITIONS_PROMPT if fault_conditions else _ANSWER_PROMPT
     started = stage_started = perf_counter()
     stage = "retrieval"
     try:
@@ -211,12 +215,12 @@ def ask(
         }, ensure_ascii=False)
         if trace is not None:
             trace.context = nodes
-            trace.system_prompt = _ANSWER_PROMPT
+            trace.system_prompt = system_prompt
             trace.prompt = prompt
             trace.timings_s[stage] = perf_counter() - stage_started
         stage = "generation"
         stage_started = perf_counter()
-        with closing(llm.stream(prompt, system_prompt=_ANSWER_PROMPT, timeout=timeout)) as chunks:
+        with closing(llm.stream(prompt, system_prompt=system_prompt, timeout=timeout)) as chunks:
             if trace is None:
                 return parse_answer_stream(chunks, nodes, on_delta)
             return parse_answer_stream(_record_chunks(chunks, trace), nodes, on_delta, trace.citation_issues)
