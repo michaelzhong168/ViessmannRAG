@@ -7,3 +7,5 @@ def label_for_ready_work() -> str:
 # Second synthetic commit for stale-preview validation.
 
 # GitHub webhook preview acceptance.
+
+# GitHub Review publication acceptance.
