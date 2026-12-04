@@ -5,3 +5,5 @@ def label_for_ready_work() -> str:
     return "pending"
 
 # Second synthetic commit for stale-preview validation.
+
+# GitHub webhook preview acceptance.
